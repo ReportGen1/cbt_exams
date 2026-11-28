@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CBT Exam</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#EDF0F5; --surface:#fff; --ink:#17202E; --muted:#586377; --line:#D3DAE5;
+    --brand:#2B3FBF; --brand-d:#1F2F94; --mark:#F5B400;
+    --ok:#19764A; --ok-bg:#DDF3E6; --warn:#7A4A00; --warn-bg:#FFEFC7; --bad:#B42318; --bad-bg:#FDE4E1;
+    --r:6px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;font:17px/1.55 'Atkinson Hyperlegible',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+  [hidden]{display:none!important}
+  h1,h2,h3{line-height:1.2;margin:0}
+  h1{font-size:1.6rem} h2{font-size:1.25rem} h3{font-size:1.05rem}
+  p{margin:.3rem 0}
+  :focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+  .hint{color:var(--muted);font-size:.9rem}
+  .mark{display:inline-flex;gap:5px;vertical-align:middle;color:var(--ink)}
+  .mark i{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;display:block}
+  .mark i.on{background:var(--mark);border-color:var(--mark)}
+
+  .center{min-height:100vh;display:grid;place-items:center;padding:1rem}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.6rem;width:100%;max-width:440px}
+  .card.wide{max-width:640px}
+  .card > * + *{margin-top:.9rem}
+  label{display:block;font-weight:700;font-size:.95rem;margin-bottom:.25rem}
+  input[type=text],input[type=password]{width:100%;padding:.7rem .8rem;border:1px solid #9AA5B8;border-radius:var(--r);font:inherit;background:#fff;color:var(--ink)}
+  .btn{font:inherit;font-weight:700;cursor:pointer;border:1px solid var(--brand);background:var(--brand);color:#fff;padding:.7rem 1.1rem;border-radius:var(--r)}
+  .btn:hover{background:var(--brand-d)}
+  .btn.ghost{background:#fff;color:var(--brand)}
+  .btn.ghost:hover{background:#F0F3FF}
+  .btn.block{width:100%}
+  .btn[disabled]{opacity:.55;cursor:not-allowed}
+  .err{color:var(--bad);font-weight:700;min-height:1.4em}
+  .chip{display:inline-block;padding:.1rem .6rem;border-radius:99px;font-size:.85rem;font-weight:700}
+  .chip.ok{background:var(--ok-bg);color:var(--ok)}
+  .chip.warn{background:var(--warn-bg);color:var(--warn)}
+  .chip.muted{background:#E4E8EF;color:#3C4658}
+  .row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+
+  /* exam list */
+  .page{max-width:760px;margin:0 auto;padding:1.25rem}
+  .topline{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1.25rem}
+  .examcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.1rem 1.2rem;margin-bottom:.8rem;display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap:wrap}
+
+  /* face check */
+  .camwrap{position:relative;width:100%;aspect-ratio:4/3;background:#0E1522;border-radius:var(--r);overflow:hidden}
+  .camwrap video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+  .oval{position:absolute;left:50%;top:50%;width:52%;height:82%;transform:translate(-50%,-50%);border:4px dashed rgba(255,255,255,.85);border-radius:50%;pointer-events:none}
+  .oval.ok{border-style:solid;border-color:#4ADE80}
+  .oval.bad{border-style:solid;border-color:#F87171}
+  .status{font-weight:700;min-height:3.2em}
+
+  /* exam */
+  #exam{min-height:100vh}
+  .bar{position:sticky;top:0;z-index:20;background:var(--ink);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.65rem 1rem;flex-wrap:wrap}
+  .bar .title{font-weight:700;display:flex;align-items:center;gap:.6rem}
+  .bar .mark{color:#fff}
+  .timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:1.35rem}
+  .timer.low{color:#FF9A8F}
+  .save{font-size:.88rem;color:#C9D1E0}
+  .bar .btn{padding:.45rem .9rem}
+  .examgrid{display:grid;grid-template-columns:1fr 250px;gap:1rem;max-width:1050px;margin:0 auto;padding:1rem}
+  .qcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.4rem;user-select:none;-webkit-user-select:none}
+  .qmeta{color:var(--muted);font-size:.92rem;margin-bottom:.6rem}
+  .qtext{font-size:1.2rem;white-space:pre-wrap;margin-bottom:1rem}
+  .opt{display:grid;grid-template-columns:1.3rem 2rem 1fr;gap:.6rem;align-items:start;padding:.75rem .85rem;border:1px solid var(--line);border-radius:var(--r);margin-bottom:.55rem;cursor:pointer;background:#fff}
+  .opt:hover{border-color:var(--brand)}
+  .opt.sel{border-color:var(--brand);background:#F0F3FF}
+  .opt input{width:1.15rem;height:1.15rem;margin-top:.2rem;accent-color:var(--brand)}
+  .opt .ol{font-weight:700;color:var(--brand)}
+  .qcard input[type=text]{user-select:text;-webkit-user-select:text;font-size:1.1rem}
+  .navrow{display:flex;justify-content:space-between;gap:.6rem;margin-top:1.1rem}
+  .palette{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1rem;align-self:start;position:sticky;top:4.6rem}
+  .pgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:.4rem;margin-top:.6rem}
+  .pgrid button{font:inherit;font-weight:700;padding:.45rem 0;border-radius:var(--r);border:1px solid #9AA5B8;background:#fff;cursor:pointer;color:var(--ink)}
+  .pgrid button.done{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+  .pgrid button.cur{outline:3px solid var(--brand);outline-offset:1px}
+  .legend{font-size:.85rem;color:var(--muted);margin-top:.7rem}
+  .minicam{position:fixed;right:12px;bottom:12px;width:132px;z-index:15;background:#0E1522;border-radius:var(--r);overflow:hidden;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+  .minicam video{width:100%;display:block;transform:scaleX(-1);aspect-ratio:4/3;object-fit:cover}
+  .minicam span{position:absolute;left:6px;top:5px;font-size:.72rem;font-weight:700;color:#fff;background:rgba(180,35,24,.9);padding:0 .4rem;border-radius:99px}
+  @media (max-width:820px){
+    .examgrid{grid-template-columns:1fr;padding:.7rem}
+    .palette{position:static}
+    .minicam{width:96px}
+  }
+
+  /* lock overlay + dialogs */
+  #lock{position:fixed;inset:0;z-index:100;background:rgba(23,32,46,.96);display:grid;place-items:center;padding:1rem;color:#fff}
+  #lock .box{background:#fff;color:var(--ink);border-radius:var(--r);padding:1.6rem;max-width:460px;width:100%}
+  #lock .box > * + *{margin-top:.8rem}
+  #lockCount{color:var(--bad);font-weight:700}
+  dialog{border:1px solid var(--line);border-radius:var(--r);padding:1.4rem;width:min(440px,94vw)}
+  dialog::backdrop{background:rgba(23,32,46,.55)}
+  #toast{position:fixed;left:50%;bottom:1.2rem;transform:translateX(-50%);padding:.7rem 1rem;border-radius:var(--r);background:var(--ink);color:#fff;max-width:92vw;display:none;z-index:120}
+  #toast.show{display:block} #toast.bad{background:var(--bad)}
+  .sr{position:absolute;left:-9999px}
+</style>
+</head>
+<body>
+
+<!-- ========== LOGIN ========== -->
+<section id="login" class="center" hidden>
+  <form class="card" id="loginForm">
+    <span class="mark" aria-hidden="true"><i></i><i></i><i class="on"></i><i></i></span>
+    <h1>Sign in to your exam</h1>
+    <div><label for="lNo">Candidate number</label><input id="lNo" type="text" autocomplete="username" autocapitalize="characters" required></div>
+    <div><label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password" required></div>
+    <p id="lErr" class="err" role="alert"></p>
+    <button class="btn block" type="submit">Sign in</button>
+  </form>
+</section>
+
+<!-- ========== EXAM LIST ========== -->
+<section id="list" hidden>
+  <div class="page">
+    <div class="topline">
+      <div><h1 id="hello">Your exams</h1><p class="hint" id="helloSub"></p></div>
+      <button class="btn ghost" id="outBtn">Sign out</button>
+    </div>
+    <div id="examList"></div>
+  </div>
+</section>
+
+<!-- ========== ACCESS CODE ========== -->
+<section id="code" class="center" hidden>
+  <form class="card" id="codeForm">
+    <h2>Enter the access code</h2>
+    <p class="hint">Your invigilator will give you the code when the exam is ready to begin.</p>
+    <div><label for="codeIn">Access code</label><input id="codeIn" type="text" autocomplete="off" required></div>
+    <p id="codeErr" class="err" role="alert"></p>
+    <div class="row"><button class="btn" type="submit">Continue</button><button class="btn ghost" type="button" id="codeBack">Back</button></div>
+  </form>
+</section>
+
+<!-- ========== FACE CHECK ========== -->
+<section id="check" class="center" hidden>
+  <div class="card wide">
+    <h2 id="chkExam">Identity check</h2>
+    <p class="hint">We compare your face with your enrolled photo before the exam starts. Your timer does not start until this check is done.</p>
+    <div class="camwrap"><video id="cam" playsinline muted autoplay></video><div class="oval" id="oval"></div></div>
+    <p class="status" id="chkMsg" role="status" aria-live="polite">Allow camera access when asked, then press Start check.</p>
+    <div class="row">
+      <button class="btn" id="chkStart">Start check</button>
+      <button class="btn" id="chkRetry" hidden>Try again</button>
+      <button class="btn ghost" id="chkFlag" hidden>Continue (will be flagged for review)</button>
+      <button class="btn ghost" id="chkBack">Back</button>
+    </div>
+  </div>
+</section>
+
+<!-- ========== EXAM ========== -->
+<section id="exam" hidden>
+  <header class="bar">
+    <div class="title"><span class="mark" aria-hidden="true"><i></i><i></i><i class="on"></i><i></i></span><span id="exTitle"></span></div>
+    <div class="row" style="gap:1.2rem">
+      <span class="save" id="saveSt">Saved</span>
+      <span class="timer" id="timer" aria-label="Time left">--:--</span>
+      <button class="btn" id="submitBtn">Submit exam</button>
+    </div>
+  </header>
+  <div class="examgrid">
+    <div>
+      <div class="qcard" id="qArea"></div>
+    </div>
+    <aside class="palette">
+      <h3>Questions</h3>
+      <div class="pgrid" id="pgrid"></div>
+      <p class="legend" id="legend"></p>
+    </aside>
+  </div>
+  <div class="minicam"><video id="miniCam" playsinline muted autoplay></video><span>Camera on</span></div>
+</section>
+
+<!-- ========== DONE ========== -->
+<section id="done" class="center" hidden>
+  <div class="card">
+    <h2 id="doneTitle">Exam submitted</h2>
+    <p id="doneMsg"></p>
+    <p id="doneScore" style="font-size:1.3rem;font-weight:700" hidden></p>
+    <button class="btn block" id="doneOut">Sign out</button>
+  </div>
+</section>
+
+<!-- ========== OVERLAY / DIALOGS ========== -->
+<div id="lock" hidden role="alertdialog" aria-modal="true" aria-labelledby="lockTitle">
+  <div class="box">
+    <h2 id="lockTitle"></h2>
+    <p id="lockText"></p>
+    <p id="lockCount"></p>
+    <button class="btn block" id="lockBtn">Return to exam</button>
+  </div>
+</div>
+
+<dialog id="confirmDlg" aria-labelledby="cdTitle">
+  <h2 id="cdTitle">Submit your exam?</h2>
+  <p id="cdText" style="margin:.7rem 0 1.1rem"></p>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn ghost" id="cdNo">Keep working</button>
+    <button class="btn" id="cdYes">Submit now</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- For labs with slow internet, download this file and the model folder and host them next to this page -->
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js"></script>
+<script>
+// =====================================================================
+// 1. CONFIG
+// =====================================================================
+const SUPABASE_URL = 'https://rnlnaaoyyztjigppflwl.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_4kxgos2JjZiShY8oY3hxCg_vLYWmL53';          // anon/public key only
+const CANDIDATE_EMAIL_DOMAIN = 'cbt.example.com';          // must match the Edge Function setting
+const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/';
+const FACE_MAX_DISTANCE = 0.55;          // lower = stricter (0.6 is the library default)
+const MAX_CHECK_TRIES = 3;               // failed face checks before the invigilator option appears
+const ALLOW_CONTINUE_AFTER_FAIL = true;  // true = continue but FLAG for review; false = block
+const SNAPSHOT_MIN_MS = 60000, SNAPSHOT_MAX_MS = 120000;   // random gap between snapshots
+const SHOW_SCORE = false;                // show the score to the candidate after submitting
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// =====================================================================
+// 2. STATE + HELPERS
+// =====================================================================
+const S = {
+  profile: null, exam: null, attempt: null, code: null, offset: 0,
+  qs: [], answers: {}, idx: 0, dirty: new Set(), flushing: false,
+  stream: null, vid: null, enrolledDesc: null, noEnrolled: false, modelsP: null, modelsOk: false,
+  checkTries: 0, last: { distance: null, blob: null },
+  active: false, submitting: false, lastV: 0, noFace: 0,
+  fsSupported: !!document.documentElement.requestFullscreen,
+  tick: null, retryT: null, snapT: null, blurT: null, armed: false,
+};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const now = () => Date.now() + S.offset;
+const fmt = (iso) => new Date(iso).toLocaleString('en-NG', {dateStyle:'medium', timeStyle:'short'});
+const SCREENS = ['login','list','code','check','exam','done'];
+function show(id) { SCREENS.forEach(s => $(s).hidden = s !== id); window.scrollTo(0, 0); }
+function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => t.className = '', 4500); }
+function noToEmail(no) { return no.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') + '@' + CANDIDATE_EMAIL_DOMAIN; }
+function seedFrom(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function shuffle(arr, seed) { const r = mulberry(seedFrom(seed)), a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+async function syncClock() {
+  const t0 = Date.now(); const { data } = await sb.rpc('server_time'); const t1 = Date.now();
+  if (data) S.offset = new Date(data).getTime() - (t0 + t1) / 2;
+}
+async function requestFS() { if (!S.fsSupported || document.fullscreenElement) return; try { await document.documentElement.requestFullscreen(); } catch (e) {} }
+
+// =====================================================================
+// 3. SIGN-IN + EXAM LIST
+// =====================================================================
+async function boot() {
+  if (SUPABASE_URL.includes('YOUR-PROJECT')) { show('login'); $('lErr').textContent = 'Set SUPABASE_URL and SUPABASE_ANON_KEY at the top of this file first.'; return; }
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) await enter(); else show('login');
+}
+async function enter() {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return show('login');
+  const { data: p, error } = await sb.from('profiles').select('id, full_name, candidate_no, class_level, photo_path').eq('id', user.id).maybeSingle();
+  if (error || !p) { await sb.auth.signOut(); show('login'); $('lErr').textContent = 'This account is not registered as a candidate.'; return; }
+  S.profile = p; await syncClock(); show('list'); loadList();
+}
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault(); $('lErr').textContent = '';
+  const { error } = await sb.auth.signInWithPassword({ email: noToEmail($('lNo').value), password: $('lPass').value });
+  if (error) { $('lErr').textContent = 'Wrong candidate number or password. Check with your invigilator.'; return; }
+  await enter();
+});
+async function signOut() { await sb.auth.signOut(); location.reload(); }
+$('outBtn').addEventListener('click', signOut); $('doneOut').addEventListener('click', signOut);
+
+async function loadList() {
+  $('hello').textContent = 'Hello, ' + S.profile.full_name.split(' ')[0];
+  $('helloSub').textContent = [S.profile.candidate_no, S.profile.class_level].filter(Boolean).join(' · ');
+  const [ex, at] = await Promise.all([
+    sb.from('exams').select('id,title,subject,class_level,duration_minutes,opens_at,closes_at,shuffle_questions,shuffle_options,max_violations').eq('status', 'published').order('opens_at'),
+    sb.from('attempts').select('*').eq('candidate_id', S.profile.id),
+  ]);
+  if (ex.error) { $('examList').innerHTML = `<p class="err">Could not load exams: ${esc(ex.error.message)}</p>`; return; }
+  const attempts = at.data || [];
+  // finish any attempt whose time ran out while the candidate was away
+  for (const a of attempts) if (a.status === 'in_progress' && new Date(a.ends_at).getTime() < now()) {
+    const r = await sb.rpc('submit_attempt', { p_attempt_id: a.id }); if (r.data) Object.assign(a, r.data);
+  }
+  const mine = ex.data.filter(x => !x.class_level || !S.profile.class_level || x.class_level.toLowerCase() === S.profile.class_level.toLowerCase());
+  if (!mine.length) { $('examList').innerHTML = '<div class="examcard"><span class="hint">No exams are available for you right now.</span></div>'; return; }
+  $('examList').innerHTML = mine.map(x => {
+    const a = attempts.find(z => z.exam_id === x.id);
+    const t = now(), opens = new Date(x.opens_at).getTime(), closes = new Date(x.closes_at).getTime();
+    let action = '';
+    if (a && a.status !== 'in_progress') action = '<span class="chip muted">Submitted</span>';
+    else if (a) action = `<button class="btn" data-resume="${x.id}">Resume exam</button>`;
+    else if (t < opens) action = `<span class="chip warn">Opens ${esc(fmt(x.opens_at))}</span>`;
+    else if (t > closes) action = '<span class="chip muted">Closed</span>';
+    else action = `<button class="btn" data-start="${x.id}">Start exam</button>`;
+    return `<article class="examcard"><div><h3>${esc(x.title)}</h3><p class="hint">${esc(x.subject)} · ${x.duration_minutes} minutes</p></div>${action}</article>`;
+  }).join('');
+  S.examsById = Object.fromEntries(mine.map(x => [x.id, x])); S.attemptsByExam = Object.fromEntries(attempts.map(a => [a.exam_id, a]));
+}
+$('examList').addEventListener('click', async e => {
+  const s = e.target.closest('[data-start]'), r = e.target.closest('[data-resume]');
+  if (s) startFlow(S.examsById[s.dataset.start]);
+  if (r) { await requestFS(); resumeExam(S.examsById[r.dataset.resume], S.attemptsByExam[r.dataset.resume]); }
+});
+
+// =====================================================================
+// 4. ACCESS CODE -> FACE CHECK
+// =====================================================================
+async function startFlow(exam) {
+  S.exam = exam; S.code = null; S.checkTries = 0;
+  const { data: need } = await sb.rpc('exam_code_required', { p_exam_id: exam.id });
+  if (need) { $('codeIn').value = ''; $('codeErr').textContent = ''; show('code'); $('codeIn').focus(); } else goCheck();
+}
+$('codeForm').addEventListener('submit', async e => {
+  e.preventDefault(); const c = $('codeIn').value.trim();
+  const { data } = await sb.rpc('check_exam_code', { p_exam_id: S.exam.id, p_code: c });
+  if (data === true) { S.code = c; goCheck(); } else $('codeErr').textContent = 'That code is not correct. Ask your invigilator.';
+});
+$('codeBack').addEventListener('click', () => { show('list'); loadList(); });
+$('chkBack').addEventListener('click', () => { stopCamera(); show('list'); loadList(); });
+
+function goCheck() {
+  show('check'); $('chkExam').textContent = 'Identity check: ' + S.exam.title;
+  setChk('Allow camera access when asked, then press Start check.');
+  $('chkStart').hidden = false; $('chkRetry').hidden = true; $('chkFlag').hidden = true; oval('');
+  ensureModels();
+}
+function setChk(msg) { $('chkMsg').textContent = msg; }
+function oval(c) { $('oval').className = 'oval ' + c; }
+
+function ensureModels() {
+  if (!S.modelsP) S.modelsP = Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+    faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+    faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+  ]).then(() => { S.modelsOk = true; }).catch(() => { S.modelsOk = false; S.modelsP = null; });
+  return S.modelsP;
+}
+const detOpts = () => new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+
+async function startCamera() {
+  try {
+    if (S.stream) S.stream.getTracks().forEach(t => t.stop());
+    S.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
+  } catch (e) {
+    return { ok: false, msg: e.name === 'NotAllowedError' ? 'Camera access is blocked. Click the camera icon in the address bar, choose Allow, then try again.' : 'No working camera was found. Tell your invigilator.' };
+  }
+  for (const id of ['cam', 'miniCam']) { const v = $(id); v.srcObject = S.stream; v.play().catch(() => {}); }
+  S.stream.getVideoTracks()[0].addEventListener('ended', onCameraEnded);
+  return { ok: true };
+}
+function stopCamera() { if (S.stream) S.stream.getTracks().forEach(t => t.stop()); S.stream = null; }
+
+async function loadEnrolled() {
+  S.enrolledDesc = null; S.noEnrolled = false;
+  if (!S.profile.photo_path) { S.noEnrolled = true; return; }
+  try {
+    const { data, error } = await sb.storage.from('enrolled-photos').download(S.profile.photo_path);
+    if (error) throw error;
+    const img = await faceapi.bufferToImage(data);
+    const d = await faceapi.detectSingleFace(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 512, scoreThreshold: 0.4 })).withFaceLandmarks().withFaceDescriptor();
+    if (d) S.enrolledDesc = d.descriptor; else S.noEnrolled = true;
+  } catch (e) { S.noEnrolled = true; }
+}
+function grabFrame(video) {
+  const v = video || S.vid || $('cam'), w = 320, h = Math.round(320 * (v.videoHeight || 480) / (v.videoWidth || 640));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(v, 0, 0, w, h);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.6));
+}
+const yawOf = (pts) => (pts[30].x - pts[0].x) / (pts[16].x - pts[0].x);
+
+$('chkStart').addEventListener('click', async () => {
+  $('chkStart').disabled = true; await requestFS();
+  setChk('Starting the camera...');
+  const cam = await startCamera();
+  if (!cam.ok) { setChk(cam.msg); $('chkStart').disabled = false; return; }
+  S.vid = $('cam');
+  setChk('Loading the face check. This can take a minute on a slow connection...');
+  await ensureModels();
+  if (!S.modelsOk) { setChk('The face check could not load. Check the internet connection and try again.'); $('chkStart').disabled = false; return; }
+  await loadEnrolled();
+  $('chkStart').hidden = true; $('chkStart').disabled = false;
+  if (S.noEnrolled) { setChk('We could not find a usable enrolled photo for you. You can continue, and your invigilator will review your attempt.'); S.last = { distance: null, blob: await grabFrame() }; offerFlag(); return; }
+  runCheck();
+});
+$('chkRetry').addEventListener('click', () => { $('chkRetry').hidden = true; runCheck(); });
+$('chkFlag').addEventListener('click', () => { $('chkFlag').disabled = true; beginAttempt(S.last.distance, S.last.blob, false); });
+function offerFlag() { if (ALLOW_CONTINUE_AFTER_FAIL) $('chkFlag').hidden = false; else setChk($('chkMsg').textContent + ' Please call your invigilator.'); }
+
+async function runCheck() {
+  setChk('Look straight at the camera inside the oval.'); oval('');
+  const m = await stageMatch();
+  if (m.status === 'ok') {
+    S.last = { distance: m.distance, blob: m.blob };
+    const live = await stageLive();
+    if (live) { oval('ok'); setChk('Identity check complete. Starting your exam...'); return beginAttempt(m.distance, m.blob, true); }
+    return checkFailed('We could not confirm the head movement. Try again.', m);
+  }
+  if (m.status === 'mismatch') { S.last = { distance: m.distance, blob: m.blob }; return checkFailed('We could not match your face to your enrolled photo. Check the lighting, remove anything covering your face, and try again.', m); }
+  return checkFailed('We could not see your face clearly. Move into the oval, face a light, and try again.', m);
+}
+function checkFailed(msg, m) {
+  S.checkTries++; oval('bad');
+  if (!S.last.blob && m.blob) S.last.blob = m.blob;
+  if (S.checkTries < MAX_CHECK_TRIES) { setChk(msg); $('chkRetry').hidden = false; }
+  else { setChk(msg + ' Please ask your invigilator for help.'); if (!S.last.blob) grabFrame($('cam')).then(b => S.last.blob = b); offerFlag(); }
+}
+async function stageMatch() {
+  const v = $('cam'), deadline = Date.now() + 15000; let steady = 0;
+  while (Date.now() < deadline) {
+    const dets = await faceapi.detectAllFaces(v, detOpts()).withFaceLandmarks().withFaceDescriptors();
+    if (dets.length > 1) { setChk('Only you should be in view. Ask others to step out of the camera.'); oval('bad'); steady = 0; }
+    else if (dets.length === 0) { setChk('We cannot see your face. Move into the oval and check the lighting.'); oval(''); steady = 0; }
+    else {
+      const d = dets[0], yaw = yawOf(d.landmarks.positions);
+      if (d.detection.box.width < v.videoWidth * 0.2) { setChk('Move a little closer to the camera.'); oval(''); steady = 0; }
+      else if (yaw < 0.4 || yaw > 0.6) { setChk('Look straight at the camera.'); oval(''); steady = 0; }
+      else {
+        oval('ok'); setChk('Hold still...'); steady++;
+        if (steady >= 2) {
+          const dist = faceapi.euclideanDistance(S.enrolledDesc, d.descriptor), blob = await grabFrame(v);
+          return { status: dist <= FACE_MAX_DISTANCE ? 'ok' : 'mismatch', distance: dist, blob };
+        }
+      }
+    }
+    await sleep(250);
+  }
+  return { status: 'timeout' };
+}
+async function stageLive() {
+  const v = $('cam'), side = Math.random() < 0.5 ? 'left' : 'right', deadline = Date.now() + 12000;
+  oval(''); setChk(`Good. Now slowly turn your head to your ${side}.`);
+  while (Date.now() < deadline) {
+    const dets = await faceapi.detectAllFaces(v, detOpts()).withFaceLandmarks();
+    if (dets.length === 1) { const y = yawOf(dets[0].landmarks.positions); if ((side === 'left' && y > 0.62) || (side === 'right' && y < 0.38)) return true; }
+    await sleep(200);
+  }
+  return false;
+}
+
+// upload one snapshot; never reuse a file name
+async function uploadSnap(attemptId, blob) {
+  if (!blob) return null;
+  const path = `${attemptId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+  const { error } = await sb.storage.from('proctor-snapshots').upload(path, blob, { contentType: 'image/jpeg' });
+  return error ? null : path;
+}
+async function beginAttempt(distance, blob, passed) {
+  const { data: att, error } = await sb.rpc('start_attempt', { p_exam_id: S.exam.id, p_code: S.code });
+  if (error) { setChk('Could not start the exam: ' + error.message); $('chkFlag').disabled = false; return; }
+  const path = await uploadSnap(att.id, blob);
+  const score = distance == null ? null : Math.max(0, +(1 - distance).toFixed(3));
+  await sb.rpc('record_identity', { p_attempt_id: att.id, p_score: score, p_passed: passed, p_snapshot_path: path });
+  enterExam(att, false);
+}
+async function resumeExam(exam, att) {
+  S.exam = exam; S.vid = $('miniCam');
+  const cam = await startCamera();
+  if (!cam.ok) return toast(cam.msg, true);
+  ensureModels().then(loadEnrolled);
+  enterExam(att, true);
+}
+
+// =====================================================================
+// 5. THE EXAM
+// =====================================================================
+async function enterExam(att, resumed) {
+  S.attempt = att; S.vid = $('miniCam');
+  if (att.status !== 'in_progress') return handleEnded(att);
+  const [qr, ar] = await Promise.all([
+    sb.from('questions').select('id,position,type,body,options,marks').eq('exam_id', S.exam.id),
+    sb.from('answers').select('question_id,answer').eq('attempt_id', att.id),
+  ]);
+  if (qr.error || !qr.data.length) { toast('Could not load the questions. Tell your invigilator.', true); return; }
+  let qs = [...qr.data].sort((a, b) => a.position - b.position);
+  if (S.exam.shuffle_questions) qs = shuffle(qs, att.id);
+  S.qs = qs.map(q => ({ ...q, options: q.options && S.exam.shuffle_options && (q.type === 'mcq' || q.type === 'multi') ? shuffle(q.options, att.id + q.id) : q.options }));
+  S.answers = {}; (ar.data || []).forEach(a => S.answers[a.question_id] = a.answer);
+  S.idx = 0; S.dirty.clear(); S.submitting = false; S.noFace = 0; S.active = true;
+  $('exTitle').textContent = S.exam.title; show('exam'); renderQuestion(); startTimer(); arm(); await requestFS();
+  S.retryT = setInterval(() => { if (S.dirty.size) flush(); }, 5000);
+  S.snapT = setTimeout(snapLoop, 15000);
+  if (resumed) logEvent('resumed', {});
+}
+function startTimer() {
+  const ends = new Date(S.attempt.ends_at).getTime(); let warned5 = false, warned1 = false;
+  const draw = () => {
+    const rem = ends - now();
+    if (rem <= 0) { clearInterval(S.tick); $('timer').textContent = '00:00'; return submitExam(true); }
+    const s = Math.ceil(rem / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+    $('timer').textContent = (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+    $('timer').classList.toggle('low', s <= 300);
+    if (s <= 300 && !warned5) { warned5 = true; toast('5 minutes left.'); }
+    if (s <= 60 && !warned1) { warned1 = true; toast('1 minute left.'); }
+  };
+  draw(); S.tick = setInterval(draw, 1000);
+}
+const isAnswered = (q) => { const a = S.answers[q.id]; return Array.isArray(a) && a.length > 0 && String(a[0]).trim() !== ''; };
+function renderQuestion() {
+  const q = S.qs[S.idx], ans = S.answers[q.id] || [];
+  let h = `<div class="qmeta">Question ${S.idx + 1} of ${S.qs.length} · ${q.marks} mark${q.marks == 1 ? '' : 's'}${q.type === 'multi' ? ' · Select all that apply' : ''}</div><div class="qtext">${esc(q.body)}</div>`;
+  if (q.type === 'short') h += `<label class="sr" for="shortIn">Your answer</label><input id="shortIn" type="text" autocomplete="off" spellcheck="false" value="${esc(ans[0] ?? '')}" placeholder="Type your answer">`;
+  else h += q.options.map((o, i) => { const on = ans.includes(o.id); return `<label class="opt ${on ? 'sel' : ''}"><input type="${q.type === 'multi' ? 'checkbox' : 'radio'}" name="opt" value="${esc(o.id)}" ${on ? 'checked' : ''}><span class="ol">${String.fromCharCode(65 + i)}</span><span>${esc(o.text)}</span></label>`; }).join('');
+  h += `<div class="navrow"><button class="btn ghost" id="prevQ" ${S.idx === 0 ? 'disabled' : ''}>Previous</button><button class="btn" id="nextQ" ${S.idx === S.qs.length - 1 ? 'disabled' : ''}>Next</button></div>`;
+  $('qArea').innerHTML = h; renderPalette();
+}
+function renderPalette() {
+  $('pgrid').innerHTML = S.qs.map((q, i) => `<button data-go="${i}" class="${isAnswered(q) ? 'done' : ''} ${i === S.idx ? 'cur' : ''}" aria-label="Question ${i + 1}${isAnswered(q) ? ', answered' : ''}">${i + 1}</button>`).join('');
+  const n = S.qs.filter(isAnswered).length; $('legend').textContent = `${n} of ${S.qs.length} answered`;
+}
+$('pgrid').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { S.idx = +b.dataset.go; renderQuestion(); } });
+$('qArea').addEventListener('click', e => {
+  if (e.target.id === 'prevQ' && S.idx > 0) { S.idx--; renderQuestion(); }
+  if (e.target.id === 'nextQ' && S.idx < S.qs.length - 1) { S.idx++; renderQuestion(); }
+});
+$('qArea').addEventListener('change', e => {
+  if (e.target.name !== 'opt') return;
+  const q = S.qs[S.idx];
+  const vals = [...$('qArea').querySelectorAll('input[name=opt]:checked')].map(i => i.value);
+  setAnswer(q.id, vals);
+  $('qArea').querySelectorAll('.opt').forEach(l => l.classList.toggle('sel', l.querySelector('input').checked));
+});
+let shortT = null;
+$('qArea').addEventListener('input', e => {
+  if (e.target.id !== 'shortIn') return;
+  const q = S.qs[S.idx], v = e.target.value.trim();
+  S.answers[q.id] = v ? [v] : []; clearTimeout(shortT); shortT = setTimeout(() => { S.dirty.add(q.id); flush(); renderPalette(); }, 700); setSave('saving');
+});
+function setAnswer(qid, vals) { S.answers[qid] = vals; S.dirty.add(qid); renderPalette(); setSave('saving'); clearTimeout(setAnswer.t); setAnswer.t = setTimeout(flush, 400); }
+
+// ----- autosave -----
+function setSave(st) { $('saveSt').textContent = { saving: 'Saving...', saved: 'Saved', retry: 'Not saved. Retrying...' }[st]; }
+async function flush() {
+  if (S.flushing || !S.active) return; S.flushing = true;
+  try {
+    for (const qid of [...S.dirty]) {
+      const ans = S.answers[qid];
+      const { error } = await sb.rpc('save_answer', { p_attempt_id: S.attempt.id, p_question_id: qid, p_answer: ans });
+      if (error) { if (/closed|not found/i.test(error.message)) { S.dirty.clear(); S.flushing = false; return refreshAttempt(); } throw error; }
+      if (S.answers[qid] === ans) S.dirty.delete(qid);
+    }
+    setSave(S.dirty.size ? 'saving' : 'saved');
+  } catch (e) { setSave('retry'); }
+  S.flushing = false;
+  if (S.dirty.size && S.active) setTimeout(flush, 1500);
+}
+async function waitSaved() { for (let i = 0; i < 6 && S.dirty.size; i++) { await flush(); if (S.dirty.size) await sleep(1000); } }
+async function refreshAttempt() { const { data } = await sb.from('attempts').select('*').eq('id', S.attempt.id).single(); handleEnded(data || S.attempt); }
+window.addEventListener('offline', () => S.active && setSave('retry'));
+window.addEventListener('online', () => S.active && flush());
+
+// ----- submit -----
+$('submitBtn').addEventListener('click', () => {
+  const left = S.qs.filter(q => !isAnswered(q)).length;
+  $('cdText').textContent = left ? `You have ${left} unanswered question${left > 1 ? 's' : ''}. You cannot change your answers after submitting.` : 'You have answered every question. You cannot change your answers after submitting.';
+  $('confirmDlg').showModal();
+});
+$('cdNo').addEventListener('click', () => $('confirmDlg').close());
+$('cdYes').addEventListener('click', () => { $('confirmDlg').close(); submitExam(false); });
+async function submitExam(auto) {
+  if (S.submitting || !S.active) return; S.submitting = true; clearTimeout(shortT);
+  toast(auto ? 'Time is up. Submitting your answers...' : 'Submitting...');
+  await waitSaved();
+  for (let i = 0; i < 20; i++) {
+    const { data, error } = await sb.rpc('submit_attempt', { p_attempt_id: S.attempt.id });
+    if (!error) return handleEnded(data);
+    if (!auto) { S.submitting = false; return toast('Could not submit. Check your internet connection and try again.', true); }
+    await sleep(3000);
+  }
+  S.submitting = false; toast('Could not submit. Tell your invigilator, your answers are saved.', true);
+}
+function handleEnded(att) {
+  S.active = false; S.attempt = att || S.attempt;
+  clearInterval(S.tick); clearInterval(S.retryT); clearTimeout(S.snapT); clearTimeout(S.blurT);
+  $('lock').hidden = true; $('exam').inert = false; if ($('confirmDlg').open) $('confirmDlg').close();
+  stopCamera(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  const a = S.attempt, byViolations = a.violations >= (S.exam?.max_violations ?? 99);
+  $('doneTitle').textContent = a.status === 'auto_submitted' ? 'Exam ended' : 'Exam submitted';
+  $('doneMsg').textContent = a.status === 'auto_submitted'
+    ? (byViolations ? 'Your exam was submitted automatically because of repeated violations. Your answers so far were saved.' : 'Your time ran out and your answers were submitted automatically.')
+    : 'Your answers have been submitted. You can sign out now.';
+  const sc = $('doneScore'); sc.hidden = !(SHOW_SCORE && a.score != null); if (!sc.hidden) sc.textContent = `Score: ${a.score} / ${a.total_marks}`;
+  show('done');
+}
+
+// =====================================================================
+// 6. INTEGRITY CONTROLS
+// =====================================================================
+async function logEvent(type, detail, path, match) {
+  const { data, error } = await sb.rpc('log_event', { p_attempt_id: S.attempt.id, p_type: type, p_detail: detail || {}, p_snapshot_path: path || null, p_match: match ?? null });
+  if (error) { if (/not active/i.test(error.message) && S.active) refreshAttempt(); return null; }
+  S.attempt = data; if (data.status !== 'in_progress' && S.active) handleEnded(data);
+  return data;
+}
+const LOCK_TEXT = {
+  tab_switch: ['You left the exam window', 'Switching tabs or windows during the exam is recorded.'],
+  fullscreen_exit: ['Fullscreen was closed', 'The exam must stay in fullscreen. It is recorded when you leave it.'],
+  copy_paste: ['Copy and paste are not allowed', 'This action is recorded.'],
+  camera_off: ['Your camera stopped', 'The exam needs your camera on. Allow the camera again to continue.'],
+};
+function lockUI(kind) {
+  const [t, p] = LOCK_TEXT[kind]; $('lockTitle').textContent = t; $('lockText').textContent = p; $('lockCount').textContent = '';
+  $('lockBtn').textContent = kind === 'camera_off' ? 'Turn camera on' : 'Return to exam';
+  $('lockBtn').onclick = async () => {
+    if (kind === 'camera_off') { const c = await startCamera(); if (!c.ok) return toast(c.msg, true); }
+    await requestFS(); $('lock').hidden = true; $('exam').inert = false;
+  };
+  $('lock').hidden = false; $('exam').inert = true; $('lockBtn').focus();
+}
+async function violation(type, detail) {
+  if (!S.active) return;
+  lockUI(type);
+  const t = Date.now(), dup = t - S.lastV < 2500; if (!dup) S.lastV = t;
+  const att = await logEvent(dup ? type + '_repeat' : type, detail);
+  if (att && !dup && S.active) $('lockCount').textContent = `Violation ${att.violations} of ${S.exam.max_violations}. At ${S.exam.max_violations} your exam is submitted automatically.`;
+}
+function arm() {
+  if (S.armed) return; S.armed = true;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) violation('tab_switch', { via: 'hidden' }); });
+  window.addEventListener('blur', () => { if (!S.active) return; clearTimeout(S.blurT); S.blurT = setTimeout(() => { if (S.active && !document.hasFocus() && !document.hidden) violation('tab_switch', { via: 'blur' }); }, 1500); });
+  window.addEventListener('focus', () => clearTimeout(S.blurT));
+  document.addEventListener('fullscreenchange', () => { if (S.active && S.fsSupported && !document.fullscreenElement) violation('fullscreen_exit'); });
+  ['copy', 'cut', 'paste'].forEach(ev => document.addEventListener(ev, e => { if (S.active) { e.preventDefault(); violation('copy_paste', { via: ev }); } }));
+  document.addEventListener('contextmenu', e => { if (S.active) e.preventDefault(); });
+  document.addEventListener('keydown', e => {
+    if (!S.active) return; const k = e.key.toLowerCase();
+    if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(k)) || (e.ctrlKey && ['u', 's', 'p'].includes(k))) e.preventDefault();
+  });
+  window.addEventListener('beforeunload', e => { if (S.active) { e.preventDefault(); e.returnValue = ''; } });
+}
+function onCameraEnded() { if (!S.active) return; logEvent('camera_off', {}); lockUI('camera_off'); }
+
+// ----- random snapshots with live face comparison -----
+async function snapLoop() {
+  if (!S.active) return;
+  try { await takeSnapshot(); } catch (e) {}
+  if (S.active) S.snapT = setTimeout(snapLoop, SNAPSHOT_MIN_MS + Math.random() * (SNAPSHOT_MAX_MS - SNAPSHOT_MIN_MS));
+}
+async function takeSnapshot() {
+  const track = S.stream && S.stream.getVideoTracks()[0];
+  if (!track || track.readyState !== 'live') return;
+  const v = $('miniCam'), blob = await grabFrame(v);
+  let type = 'snapshot', distance = null, detail = {};
+  if (S.modelsOk) {
+    const dets = await faceapi.detectAllFaces(v, detOpts()).withFaceLandmarks().withFaceDescriptors();
+    if (dets.length === 0) { S.noFace++; type = S.noFace >= 2 ? 'face_missing' : 'no_face'; }
+    else {
+      S.noFace = 0;
+      if (dets.length > 1) type = 'multiple_faces';
+      else if (S.enrolledDesc) { distance = faceapi.euclideanDistance(S.enrolledDesc, dets[0].descriptor); if (distance > FACE_MAX_DISTANCE + 0.05) type = 'face_mismatch'; }
+    }
+    detail = { distance, faces: dets.length };
+  }
+  const path = await uploadSnap(S.attempt.id, blob);
+  await logEvent(type, detail, path, distance == null ? null : Math.max(0, +(1 - distance).toFixed(3)));
+}
+
+boot();
+</script>
+</body>
+</html>
