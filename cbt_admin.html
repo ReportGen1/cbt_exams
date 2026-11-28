@@ -335,6 +335,18 @@
         <thead><tr><th>Candidate</th><th>Status</th><th>Score</th><th>Result</th><th>Face match</th><th>Violations</th><th></th></tr></thead>
         <tbody id="rRows"></tbody>
       </table></div>
+
+      <details class="panel" style="margin-top:1rem">
+        <summary><strong>Clean up old snapshots</strong></summary>
+        <p class="hint" style="margin:.5rem 0">Deletes snapshot photos older than the number of days you choose, to save storage and protect students' privacy. Scores, event logs and enrolled photos are kept.</p>
+        <div class="row">
+          <label for="cleanDays" style="margin:0">Older than</label>
+          <input id="cleanDays" type="number" min="1" value="90" style="width:90px"><span>days</span>
+          <label class="check" style="margin:0"><input type="checkbox" id="cleanKeepFlagged" checked> Keep snapshots from flagged attempts</label>
+          <button class="btn danger sm" id="cleanBtn">Delete old snapshots</button>
+        </div>
+        <p class="hint" id="cleanOut" style="margin-top:.5rem" role="status"></p>
+      </details>
     </section>
   </main>
 </div>
@@ -1080,6 +1092,26 @@ $('rFinalize').addEventListener('click', async () => {
   const { data, error } = await sb.rpc('finalize_expired', { p_exam_id: rExamId });
   if (error) return toast(error.message, 'bad');
   toast(data ? `Closed and marked ${data} timed-out attempts.` : 'No timed-out attempts to close.'); loadAttempts();
+});
+$('cleanBtn').addEventListener('click', async () => {
+  const days = Math.max(1, +$('cleanDays').value || 90), keep = $('cleanKeepFlagged').checked;
+  if (!confirm(`Delete snapshot photos older than ${days} days${keep ? ' (except from flagged attempts)' : ''}? This cannot be undone.`)) return;
+  const cutoff = new Date(Date.now() - days * 86400000).toISOString(), out = $('cleanOut'); let total = 0;
+  $('cleanBtn').disabled = true;
+  try {
+    for (;;) {
+      let q = sb.from('proctor_events').select(keep ? 'id, snapshot_path, attempts!inner(flagged)' : 'id, snapshot_path')
+        .not('snapshot_path', 'is', null).lt('created_at', cutoff).limit(200);
+      if (keep) q = q.eq('attempts.flagged', false);
+      const { data, error } = await q; if (error) throw error;
+      if (!data.length) break;
+      const rm = await sb.storage.from('proctor-snapshots').remove(data.map(r => r.snapshot_path)); if (rm.error) throw rm.error;
+      const up = await sb.from('proctor_events').update({ snapshot_path: null }).in('id', data.map(r => r.id)); if (up.error) throw up.error;
+      total += data.length; out.textContent = `Deleted ${total} snapshots...`;
+    }
+    out.textContent = total ? `Done. Deleted ${total} snapshots.` : 'Nothing to delete.';
+  } catch (err) { out.textContent = 'Stopped: ' + err.message; }
+  $('cleanBtn').disabled = false;
 });
 $('rRemark').addEventListener('click', async () => {
   if (!rExamId) return;

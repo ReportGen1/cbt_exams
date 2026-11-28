@@ -479,6 +479,8 @@ async function uploadSnap(attemptId, blob) {
 async function beginAttempt(distance, blob, passed) {
   const { data: att, error } = await sb.rpc('start_attempt', { p_exam_id: S.exam.id, p_code: S.code });
   if (error) { setChk('Could not start the exam: ' + error.message); $('chkFlag').disabled = false; return; }
+  const cl = await sb.rpc('claim_attempt', { p_attempt_id: att.id });   // this sign-in now owns the attempt
+  if (cl.data) Object.assign(att, cl.data);
   const path = await uploadSnap(att.id, blob);
   const score = distance == null ? null : Math.max(0, +(1 - distance).toFixed(3));
   await sb.rpc('record_identity', { p_attempt_id: att.id, p_score: score, p_passed: passed, p_snapshot_path: path });
@@ -489,7 +491,8 @@ async function resumeExam(exam, att) {
   const cam = await startCamera();
   if (!cam.ok) return toast(cam.msg, true);
   ensureModels().then(loadEnrolled);
-  enterExam(att, true);
+  const cl = await sb.rpc('claim_attempt', { p_attempt_id: att.id });   // continue here; any other computer is stopped
+  enterExam(cl.data || att, true);
 }
 
 // =====================================================================
@@ -587,7 +590,11 @@ async function flush() {
     for (const qid of [...S.dirty]) {
       const ans = S.answers[qid];
       const { error } = await sb.rpc('save_answer', { p_attempt_id: S.attempt.id, p_question_id: qid, p_answer: ans });
-      if (error) { if (/closed|not found/i.test(error.message)) { S.dirty.clear(); S.flushing = false; return refreshAttempt(); } throw error; }
+      if (error) {
+        if (/session replaced/i.test(error.message)) { S.dirty.clear(); S.flushing = false; return sessionLost(); }
+        if (/closed|not found/i.test(error.message)) { S.dirty.clear(); S.flushing = false; return refreshAttempt(); }
+        throw error;
+      }
       if (S.answers[qid] === ans) S.dirty.delete(qid);
     }
     setSave(S.dirty.size ? 'saving' : 'saved');
@@ -615,6 +622,7 @@ async function submitExam(auto) {
   for (let i = 0; i < 20; i++) {
     const { data, error } = await sb.rpc('submit_attempt', { p_attempt_id: S.attempt.id });
     if (!error) return handleEnded(data);
+    if (/session replaced/i.test(error.message)) return sessionLost();
     if (!auto) { S.submitting = false; return toast('Could not submit. Check your internet connection and try again.', true); }
     await sleep(3000);
   }
@@ -637,9 +645,23 @@ function handleEnded(att) {
 // =====================================================================
 // 6. INTEGRITY CONTROLS
 // =====================================================================
+// the exam was continued from another sign-in: stop everything here (do NOT submit)
+function sessionLost() {
+  if (!S.active) return; S.active = false;
+  clearInterval(S.tick); clearInterval(S.retryT); clearTimeout(S.snapT); clearTimeout(S.blurT);
+  $('lock').hidden = true; $('exam').inert = false; if ($('confirmDlg').open) $('confirmDlg').close();
+  stopCamera(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  $('doneTitle').textContent = 'Exam opened on another computer';
+  $('doneMsg').textContent = 'This exam was continued on another computer, so it has stopped here. If this was not you, tell your invigilator now.';
+  $('doneScore').hidden = true; show('done');
+}
 async function logEvent(type, detail, path, match) {
   const { data, error } = await sb.rpc('log_event', { p_attempt_id: S.attempt.id, p_type: type, p_detail: detail || {}, p_snapshot_path: path || null, p_match: match ?? null });
-  if (error) { if (/not active/i.test(error.message) && S.active) refreshAttempt(); return null; }
+  if (error) {
+    if (/session replaced/i.test(error.message)) sessionLost();
+    else if (/not active/i.test(error.message) && S.active) refreshAttempt();
+    return null;
+  }
   S.attempt = data; if (data.status !== 'in_progress' && S.active) handleEnded(data);
   return data;
 }
