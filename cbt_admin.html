@@ -116,6 +116,8 @@
   .qprev ul{list-style:none;margin:.3rem 0 0;padding:0}
   .qb{white-space:pre-wrap}
 
+  .thumb{width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#E4E8EF;display:block}
+
   /* dialog + toast */
   dialog{border:1px solid var(--line);border-radius:var(--r);padding:1.25rem;width:min(640px,94vw);max-height:92vh;overflow:auto}
   dialog::backdrop{background:rgba(23,32,46,.5)}
@@ -160,6 +162,7 @@
       <button data-nav="exams">Exams</button>
       <button data-nav="questions">Questions</button>
       <button data-nav="candidates">Candidates</button>
+      <button data-nav="registrations">Registrations</button>
       <button data-nav="results">Results</button>
     </nav>
     <div class="spacer"></div>
@@ -316,6 +319,51 @@
         </table></div>
       </div>
       <input type="file" id="onePhoto" accept="image/*" hidden>
+    </section>
+
+    <!-- ---------- REGISTRATIONS ---------- -->
+    <section id="view-registrations" hidden>
+      <div class="head">
+        <div><h1>Registrations</h1><p>Candidates who registered themselves. Approve them in bulk to create their logins.</p></div>
+      </div>
+
+      <div class="panel">
+        <h2>Registration page</h2>
+        <p class="hint">Give candidates the link to <strong>cbt_register.html</strong>. Open it only while you want people to register.</p>
+        <div class="grid" style="margin-top:.7rem">
+          <div><label class="check"><input type="checkbox" id="regOpen"> Registration is open</label></div>
+          <div><label for="regCode">New registration code</label>
+            <input id="regCode" type="text" autocomplete="off" placeholder="Leave blank to keep as it is">
+            <label class="check" style="margin-top:.4rem"><input type="checkbox" id="regNoCode"> No code needed</label>
+            <p class="hint" id="regCodeState"></p></div>
+          <div><label for="regNotice">Message on the page <span class="hint">(optional)</span></label>
+            <input id="regNotice" type="text" placeholder="e.g. 2026/2027 entrance exam"></div>
+        </div>
+        <button class="btn" style="margin-top:.8rem" id="regSave">Save settings</button>
+      </div>
+
+      <div class="panel">
+        <h2>Approve</h2>
+        <p class="hint">Approving creates each candidate's login with the next candidate number, moves their photo, and shows the passwords once on the Candidates page.</p>
+        <div class="grid" style="margin-top:.7rem">
+          <div><label for="regPrefix">Number prefix</label><input id="regPrefix" type="text" value="EXAM-"></div>
+          <div><label for="regStart">Start from</label><input id="regStart" type="number" min="1" value="1"></div>
+          <div><label for="regDigits">Digits</label><input id="regDigits" type="number" min="1" max="6" value="3"></div>
+        </div>
+        <div class="row" style="margin-top:.8rem">
+          <select id="regFilter" style="width:auto" aria-label="Show">
+            <option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
+          </select>
+          <button class="btn" id="regApprove">Approve selected</button>
+          <button class="btn danger" id="regReject">Reject selected</button>
+          <span class="hint" id="regInfo"></span>
+        </div>
+      </div>
+
+      <div class="table"><table>
+        <thead><tr><th><input type="checkbox" id="regAll" aria-label="Select all shown"></th><th>Photo</th><th>Name</th><th>Class</th><th>Phone</th><th>Ref</th><th>Submitted</th><th>Status</th></tr></thead>
+        <tbody id="regRows"></tbody>
+      </table></div>
     </section>
 
     <!-- ---------- RESULTS ---------- -->
@@ -494,7 +542,7 @@ async function enter() {
     await sb.auth.signOut(); $('app').hidden = true; $('login').hidden = false;
     $('lErr').textContent = 'This account is not an admin account.'; return;
   }
-  me = p; $('login').hidden = true; $('app').hidden = false; go('exams');
+  me = p; $('login').hidden = true; $('app').hidden = false; go('exams'); refreshRegBadge();
 }
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault(); $('lErr').textContent = '';
@@ -507,7 +555,7 @@ $('signOut').addEventListener('click', async () => { await sb.auth.signOut(); lo
 // =====================================================================
 // 4. NAVIGATION
 // =====================================================================
-const VIEWS = ['exams', 'questions', 'candidates', 'results'];
+const VIEWS = ['exams', 'questions', 'candidates', 'registrations', 'results'];
 function go(v) {
   VIEWS.forEach(x => {
     $('view-' + x).hidden = x !== v;
@@ -516,6 +564,7 @@ function go(v) {
   if (v === 'exams') loadExams();
   if (v === 'questions') loadQuestionsView();
   if (v === 'candidates') loadCandidates();
+  if (v === 'registrations') loadRegView();
   if (v === 'results') loadResultsView();
 }
 document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => go(b.dataset.nav)));
@@ -1053,6 +1102,114 @@ $('bulkPhotos').addEventListener('change', async e => {
   }
   out.innerHTML = `<p><strong>${ok}</strong> photos enrolled.</p>` + (missed.length ? `<ul class="errlist">${missed.map(m => `<li>No match or failed: ${esc(m)}</li>`).join('')}</ul>` : '');
   e.target.value = ''; loadCandidates();
+});
+
+// =====================================================================
+// 7b. REGISTRATIONS (inbox of self-registered candidates)
+// =====================================================================
+let regs = [], regSel = new Set();
+const regChip = (st) => chip(st, st === 'pending' ? 'warn' : st === 'approved' ? 'ok' : 'muted');
+async function refreshRegBadge() {
+  const { count } = await sb.from('registrations').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+  document.querySelector('[data-nav="registrations"]').textContent = 'Registrations' + (count ? ` (${count})` : '');
+}
+async function loadRegView() {
+  const { data: st } = await sb.from('registration_settings').select('*').eq('id', 1).maybeSingle();
+  $('regOpen').checked = !!st?.is_open; $('regNotice').value = st?.notice ?? ''; $('regCode').value = ''; $('regNoCode').checked = false;
+  $('regCodeState').textContent = st?.code_hash ? 'A registration code is currently set.' : 'No code is set, so anyone with the link can register.';
+  try { $('regPrefix').value = localStorage.getItem('cbt_prefix') || $('regPrefix').value; } catch (e) {}
+  await loadRegs(); suggestNext();
+}
+$('regSave').addEventListener('click', async () => {
+  const up = await sb.from('registration_settings').upsert({ id: 1, is_open: $('regOpen').checked, notice: $('regNotice').value.trim() || null });
+  if (up.error) return toast(up.error.message, 'bad');
+  const code = $('regCode').value.trim(); let r = null;
+  if ($('regNoCode').checked) r = await sb.rpc('set_registration_code', { p_code: null });
+  else if (code) r = await sb.rpc('set_registration_code', { p_code: code });
+  if (r && r.error) return toast(r.error.message, 'bad');
+  toast('Settings saved.'); loadRegView();
+});
+async function suggestNext() {
+  const prefix = $('regPrefix').value.trim().toUpperCase();
+  const { data } = await sb.from('profiles').select('candidate_no').eq('role', 'candidate').ilike('candidate_no', prefix.replace(/[%_]/g, '') + '%').limit(5000);
+  let max = 0; (data || []).forEach(r => { const m = r.candidate_no.slice(prefix.length).match(/^\d+$/); if (m) max = Math.max(max, +m[0]); });
+  $('regStart').value = max + 1;
+}
+let prefixT = null;
+$('regPrefix').addEventListener('input', () => { clearTimeout(prefixT); prefixT = setTimeout(suggestNext, 400); });
+$('regFilter').addEventListener('change', () => { regSel.clear(); loadRegs(); });
+
+async function loadRegs() {
+  const { data, error } = await sb.from('registrations').select('*').eq('status', $('regFilter').value).order('created_at').limit(1000);
+  if (error) return toast(error.message, 'bad');
+  regs = data; regSel = new Set([...regSel].filter(id => regs.some(r => r.id === id))); renderRegs(); refreshRegBadge();
+}
+function renderRegs() {
+  $('regRows').innerHTML = regs.length ? regs.map(r => `<tr>
+    <td><input type="checkbox" data-rsel="${r.id}" ${regSel.has(r.id) ? 'checked' : ''} aria-label="Select ${esc(r.full_name)}"></td>
+    <td>${r.photo_path ? `<img class="thumb" data-rpath="${esc(r.photo_path)}" alt="Photo of ${esc(r.full_name)}">` : '<span class="hint">none</span>'}</td>
+    <td><strong>${esc(r.full_name)}</strong>${r.candidate_no ? `<br><span class="hint">${esc(r.candidate_no)}</span>` : ''}</td>
+    <td>${esc(r.class_level)}</td><td>${esc(r.phone)}</td>
+    <td>${esc(r.id.slice(0, 8).toUpperCase())}</td><td>${fmt(r.created_at)}</td><td>${regChip(r.status)}</td></tr>`).join('')
+    : `<tr><td colspan="8" class="empty">No ${esc($('regFilter').value)} registrations.</td></tr>`;
+  updateRegBar(); loadRegThumbs();
+}
+async function loadRegThumbs() {
+  const imgs = [...$('regRows').querySelectorAll('img[data-rpath]')]; if (!imgs.length) return;
+  const r = await sb.storage.from('registration-photos').createSignedUrls(imgs.map(i => i.dataset.rpath), 600);
+  (r.data || []).forEach(s => { const im = imgs.find(i => i.dataset.rpath === s.path); if (im && s.signedUrl) im.src = s.signedUrl; });
+}
+function updateRegBar() {
+  $('regAll').checked = regs.length > 0 && regs.every(r => regSel.has(r.id));
+  $('regInfo').textContent = regSel.size ? `${regSel.size} selected` : `${regs.length} shown`;
+}
+$('regAll').addEventListener('change', e => { regs.forEach(r => e.target.checked ? regSel.add(r.id) : regSel.delete(r.id)); renderRegs(); });
+$('regRows').addEventListener('change', e => { const b = e.target.closest('[data-rsel]'); if (!b) return; b.checked ? regSel.add(b.dataset.rsel) : regSel.delete(b.dataset.rsel); updateRegBar(); });
+
+async function movePhoto(reg, candidateId) {
+  if (!reg.photo_path) return false;
+  const d = await sb.storage.from('registration-photos').download(reg.photo_path); if (d.error) return false;
+  const up = await sb.storage.from('enrolled-photos').upload(`${candidateId}/photo.jpg`, d.data, { upsert: true, contentType: 'image/jpeg' }); if (up.error) return false;
+  await sb.from('profiles').update({ photo_path: `${candidateId}/photo.jpg` }).eq('id', candidateId);
+  await sb.storage.from('registration-photos').remove([reg.photo_path]);
+  return true;
+}
+$('regApprove').addEventListener('click', async () => {
+  const rows = regs.filter(r => regSel.has(r.id) && r.status === 'pending');
+  if (!rows.length) return toast('Tick the pending registrations to approve.', 'bad');
+  const prefix = $('regPrefix').value.trim().toUpperCase(), digits = Math.max(1, +$('regDigits').value || 3), start = Math.max(1, +$('regStart').value || 1);
+  if (!prefix) return toast('Enter a number prefix, for example EXAM-.', 'bad');
+  const first = prefix + String(start).padStart(digits, '0'), last = prefix + String(start + rows.length - 1).padStart(digits, '0');
+  if (!confirm(`Approve ${rows.length} registration${rows.length > 1 ? 's' : ''}?\n\nCandidate numbers ${first} to ${last} will be created.`)) return;
+  try { localStorage.setItem('cbt_prefix', $('regPrefix').value.trim()); } catch (e) {}
+  const items = rows.map((r, i) => ({ reg: r, full_name: r.full_name, candidate_no: prefix + String(start + i).padStart(digits, '0'), class_level: r.class_level || '' }));
+  const out = []; $('regApprove').disabled = true;
+  try {
+    for (let i = 0; i < items.length; i += 25) {
+      const chunk = items.slice(i, i + 25);
+      $('regInfo').textContent = `Creating logins ${i + 1} to ${Math.min(i + 25, items.length)} of ${items.length}...`;
+      const res = (await callFn({ action: 'create', candidates: chunk.map(c => ({ full_name: c.full_name, candidate_no: c.candidate_no, class_level: c.class_level })) })).results;
+      for (let j = 0; j < chunk.length; j++) {
+        const r = res[j], reg = chunk[j].reg; out.push(r);
+        if (!r.ok) continue;
+        const moved = await movePhoto(reg, r.id);
+        await sb.from('registrations').update({ status: 'approved', candidate_id: r.id, candidate_no: r.candidate_no, photo_path: moved ? null : reg.photo_path }).eq('id', reg.id);
+      }
+    }
+  } catch (err) { toast('Approval stopped: ' + err.message, 'bad'); }
+  $('regApprove').disabled = false; regSel.clear();
+  await loadRegs();
+  if (out.length) { go('candidates'); showCreds(out); toast(`${out.filter(r => r.ok).length} candidate${out.length > 1 ? 's' : ''} approved. Save the passwords now.`); }
+});
+$('regReject').addEventListener('click', async () => {
+  const rows = regs.filter(r => regSel.has(r.id) && r.status === 'pending');
+  if (!rows.length) return toast('Tick the pending registrations to reject.', 'bad');
+  if (!confirm(`Reject ${rows.length} registration${rows.length > 1 ? 's' : ''}? Their photos are deleted.`)) return;
+  const paths = rows.map(r => r.photo_path).filter(Boolean);
+  if (paths.length) await sb.storage.from('registration-photos').remove(paths);
+  const { error } = await sb.from('registrations').update({ status: 'rejected', photo_path: null }).in('id', rows.map(r => r.id));
+  if (error) return toast(error.message, 'bad');
+  regSel.clear(); toast('Rejected.'); loadRegs();
 });
 
 // =====================================================================
