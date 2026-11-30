@@ -339,6 +339,8 @@ $('examList').addEventListener('click', async e => {
 // =====================================================================
 async function startFlow(exam) {
   S.exam = exam; S.code = null; S.checkTries = 0;
+  const act = await sb.rpc('subscription_active');
+  if (act.data === false) return toast('Exams are not available for your school right now. Please tell your invigilator.', true);
   const { data: need } = await sb.rpc('exam_code_required', { p_exam_id: exam.id });
   if (need) { $('codeIn').value = ''; $('codeErr').textContent = ''; show('code'); $('codeIn').focus(); } else goCheck();
 }

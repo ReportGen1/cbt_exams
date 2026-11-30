@@ -118,6 +118,11 @@
 
   .thumb{width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#E4E8EF;display:block}
 
+  .banner.bad{background:var(--bad-bg);color:var(--bad)}
+  .meter{height:10px;background:#E4E8EF;border-radius:99px;overflow:hidden}
+  .meter > i{display:block;height:100%;background:var(--brand)}
+  .meter.full > i{background:var(--bad)}
+
   /* dialog + toast */
   dialog{border:1px solid var(--line);border-radius:var(--r);padding:1.25rem;width:min(640px,94vw);max-height:92vh;overflow:auto}
   dialog::backdrop{background:rgba(23,32,46,.5)}
@@ -164,12 +169,14 @@
       <button data-nav="candidates">Candidates</button>
       <button data-nav="registrations">Registrations</button>
       <button data-nav="results">Results</button>
+      <button data-nav="subscription">Subscription</button>
     </nav>
     <div class="spacer"></div>
     <button class="btn ghost sm" id="signOut">Sign out</button>
   </aside>
 
   <main>
+    <div class="banner" id="subBanner" hidden></div>
     <!-- ---------- EXAMS ---------- -->
     <section id="view-exams" hidden>
       <div class="head">
@@ -321,6 +328,30 @@
       <input type="file" id="onePhoto" accept="image/*" hidden>
     </section>
 
+    <!-- ---------- SUBSCRIPTION ---------- -->
+    <section id="view-subscription" hidden>
+      <div class="head">
+        <div><h1>Subscription</h1><p>Your package decides how many candidates you can register and whether candidates can start exams.</p></div>
+      </div>
+      <div class="panel" id="subCard"></div>
+      <div class="panel">
+        <h2>Activate or renew</h2>
+        <p class="hint" id="billingText"></p>
+        <div class="row" style="margin:.7rem 0">
+          <span>Your installation ID:</span><strong id="installId" style="font-size:1.2rem;letter-spacing:.08em"></strong>
+          <button class="btn ghost sm" id="copyInstall">Copy</button>
+        </div>
+        <label for="licKey">License key</label>
+        <textarea id="licKey" placeholder="CBT1...." spellcheck="false"></textarea>
+        <div class="row" style="margin-top:.7rem">
+          <button class="btn" id="licActivate">Activate</button>
+          <button class="btn ghost" id="trialBtn" hidden>Start free trial (7 days)</button>
+        </div>
+      </div>
+      <div class="panel"><h2>Packages</h2><div class="table" id="planTable"></div>
+        <p class="hint" style="margin-top:.5rem">One term is 120 days. The candidate limit is the number of candidate accounts you can have at one time.</p></div>
+    </section>
+
     <!-- ---------- REGISTRATIONS ---------- -->
     <section id="view-registrations" hidden>
       <div class="head">
@@ -462,6 +493,8 @@ const SUPABASE_URL = 'https://rnlnaaoyyztjigppflwl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4kxgos2JjZiShY8oY3hxCg_vLYWmL53';   // the anon/public key, NEVER the service_role key
 const CANDIDATE_EMAIL_DOMAIN = 'cbt.example.com';   // must match the Edge Function setting
 const FN_NAME = 'create_candidates';                // the EXACT name of your Edge Function in Supabase
+const LICENSE_FN = 'activate_license';              // the EXACT name of the license Edge Function
+const BILLING_TEXT = 'To buy or renew: pay your CBT provider, then send them the installation ID shown here. They will send you a license key to paste below.';
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -542,7 +575,7 @@ async function enter() {
     await sb.auth.signOut(); $('app').hidden = true; $('login').hidden = false;
     $('lErr').textContent = 'This account is not an admin account.'; return;
   }
-  me = p; $('login').hidden = true; $('app').hidden = false; go('exams'); refreshRegBadge();
+  me = p; $('login').hidden = true; $('app').hidden = false; go('exams'); refreshRegBadge(); refreshSub();
 }
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault(); $('lErr').textContent = '';
@@ -555,7 +588,7 @@ $('signOut').addEventListener('click', async () => { await sb.auth.signOut(); lo
 // =====================================================================
 // 4. NAVIGATION
 // =====================================================================
-const VIEWS = ['exams', 'questions', 'candidates', 'registrations', 'results'];
+const VIEWS = ['exams', 'questions', 'candidates', 'registrations', 'results', 'subscription'];
 function go(v) {
   VIEWS.forEach(x => {
     $('view-' + x).hidden = x !== v;
@@ -565,6 +598,7 @@ function go(v) {
   if (v === 'questions') loadQuestionsView();
   if (v === 'candidates') loadCandidates();
   if (v === 'registrations') loadRegView();
+  if (v === 'subscription') loadSubView();
   if (v === 'results') loadResultsView();
 }
 document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => go(b.dataset.nav)));
@@ -997,8 +1031,8 @@ $('candForm').addEventListener('submit', async e => {
   if (error) return toast(error.message, 'bad');
   $('candDlg').close(); toast('Saved.'); loadCandidates();
 });
-async function callFn(body) {
-  const { data, error } = await sb.functions.invoke(FN_NAME, { body });
+async function callFn(body, name = FN_NAME) {
+  const { data, error } = await sb.functions.invoke(name, { body });
   if (error) {
     let msg = error.message;
     try { const j = await error.context.json(); if (j?.error) msg = j.error; } catch (e) {}
@@ -1102,6 +1136,58 @@ $('bulkPhotos').addEventListener('change', async e => {
   }
   out.innerHTML = `<p><strong>${ok}</strong> photos enrolled.</p>` + (missed.length ? `<ul class="errlist">${missed.map(m => `<li>No match or failed: ${esc(m)}</li>`).join('')}</ul>` : '');
   e.target.value = ''; loadCandidates();
+});
+
+// =====================================================================
+// 7c. SUBSCRIPTION
+// =====================================================================
+let SUB = null;
+const naira = (n) => '₦' + Number(n).toLocaleString('en-NG');
+async function refreshSub() {
+  const { data, error } = await sb.rpc('subscription_info');
+  if (error || !data) { SUB = null; $('subBanner').hidden = true; return; }   // SQL not installed yet: stay quiet
+  SUB = data; renderSubBanner();
+  if (!$('view-subscription').hidden) renderSubView();
+}
+function renderSubBanner() {
+  const b = $('subBanner'); let msg = '', bad = false;
+  if (!SUB.plan_code) msg = 'Your subscription has not started. Candidates cannot start exams until you start the free trial or activate a package.';
+  else if (!SUB.active) { msg = `Your ${SUB.plan_name} subscription ended on ${fmt(SUB.expires_at)}. Candidates cannot start exams until you renew.`; bad = true; }
+  else if (SUB.days_left <= 14) msg = `Your ${SUB.plan_name} plan ends in ${SUB.days_left} day${SUB.days_left == 1 ? '' : 's'}.`;
+  b.hidden = !msg; b.className = 'banner' + (bad ? ' bad' : '');
+  b.innerHTML = msg ? `${esc(msg)} <button class="btn sm" style="margin-left:.5rem" id="subOpen">Open Subscription</button>` : '';
+}
+$('subBanner').addEventListener('click', e => { if (e.target.id === 'subOpen') go('subscription'); });
+function renderSubView() {
+  if (!SUB) { $('subCard').innerHTML = '<p class="hint">The subscription feature is not installed on this project yet. Run cbt_subscription_extras.sql.</p>'; return; }
+  const full = SUB.candidates_used >= SUB.candidate_limit, pct = Math.min(100, Math.round(SUB.candidates_used / Math.max(1, SUB.candidate_limit) * 100));
+  const state = !SUB.plan_code ? chip('not started', 'warn') : SUB.active ? chip('active', 'ok') : chip('expired', 'bad');
+  $('subCard').innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(SUB.plan_name || 'No plan yet')}</h2>${state}</div>
+    <p style="margin-top:.6rem"><strong>${SUB.candidates_used}</strong> of <strong>${SUB.candidate_limit}</strong> candidates used</p>
+    <div class="meter ${full ? 'full' : ''}" role="img" aria-label="${pct}% of candidate limit used"><i style="width:${pct}%"></i></div>
+    <p style="margin-top:.7rem">${SUB.expires_at ? (SUB.active ? `Valid until <strong>${esc(fmt(SUB.expires_at))}</strong> (${SUB.days_left} day${SUB.days_left == 1 ? '' : 's'} left)` : `Ended on <strong>${esc(fmt(SUB.expires_at))}</strong>`) : 'Start the free trial or enter a license key to begin.'}</p>
+    ${SUB.active ? '' : '<p class="hint">Candidates cannot start exams until a package is active. Results and settings stay available.</p>'}`;
+  $('installId').textContent = SUB.install_id; $('billingText').textContent = BILLING_TEXT;
+  $('trialBtn').hidden = !!SUB.trial_used || !!SUB.active;
+  $('planTable').innerHTML = '<table><thead><tr><th>Package</th><th>Candidate limit</th><th>Price per term</th></tr></thead><tbody>' +
+    (SUB.plans || []).map(p => `<tr><td><strong>${esc(p.name)}</strong>${p.code === SUB.plan_code ? ' ' + chip('your plan', 'ok') : ''}</td><td>${p.candidate_limit.toLocaleString('en-NG')}</td><td>${p.price_ngn ? naira(p.price_ngn) : 'Free for 7 days'}</td></tr>`).join('') + '</tbody></table>';
+}
+async function loadSubView() { await refreshSub(); renderSubView(); }
+$('trialBtn').addEventListener('click', async () => {
+  if (!confirm('Start your 7-day free trial now? It can only be used once.')) return;
+  const { error } = await sb.rpc('start_trial'); if (error) return toast(error.message, 'bad');
+  toast('Free trial started.'); refreshSub();
+});
+$('licActivate').addEventListener('click', async () => {
+  const key = $('licKey').value.replace(/\s+/g, ''); if (!key) return toast('Paste your license key first.', 'bad');
+  $('licActivate').disabled = true;
+  try { await callFn({ key }, LICENSE_FN); toast('Subscription activated.'); $('licKey').value = ''; await refreshSub(); }
+  catch (err) { toast(err.message, 'bad'); }
+  $('licActivate').disabled = false;
+});
+$('copyInstall').addEventListener('click', async () => {
+  const id = $('installId').textContent;
+  try { await navigator.clipboard.writeText(id); toast('Copied.'); } catch (e) { prompt('Copy this installation ID:', id); }
 });
 
 // =====================================================================

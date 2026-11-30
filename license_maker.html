@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CBT license maker (owner only)</title>
+<style>
+  :root{--bg:#EDF0F5;--surface:#fff;--ink:#17202E;--muted:#586377;--line:#D3DAE5;--brand:#2B3FBF;--brand-d:#1F2F94;--mark:#F5B400;--ok:#19764A;--ok-bg:#DDF3E6;--warn:#7A4A00;--warn-bg:#FFEFC7;--bad:#B42318;--bad-bg:#FDE4E1;--r:6px}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+  main{max-width:760px;margin:0 auto;padding:1.25rem}
+  h1{font-size:1.5rem;margin:0 0 .25rem} h2{font-size:1.1rem;margin:0 0 .5rem}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.1rem;margin-bottom:1rem}
+  .hint{color:var(--muted);font-size:.9rem}
+  .warn{background:var(--warn-bg);color:var(--warn);padding:.7rem .9rem;border-radius:var(--r);margin-bottom:1rem}
+  label{display:block;font-weight:700;font-size:.92rem;margin:.7rem 0 .25rem}
+  input,select,textarea{width:100%;padding:.55rem .65rem;border:1px solid #9AA5B8;border-radius:var(--r);font:inherit;background:#fff;color:var(--ink)}
+  textarea{min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:.85rem;word-break:break-all}
+  .btn{font:inherit;font-weight:700;cursor:pointer;border:1px solid var(--brand);background:var(--brand);color:#fff;padding:.55rem .95rem;border-radius:var(--r);margin-top:.7rem}
+  .btn:hover{background:var(--brand-d)} .btn.ghost{background:#fff;color:var(--brand)}
+  .btn[disabled]{opacity:.55;cursor:not-allowed}
+  .row{display:flex;gap:.6rem;flex-wrap:wrap}.row > *{flex:1;min-width:160px}
+  .out{margin-top:.8rem;padding:.8rem;background:var(--ok-bg);border-radius:var(--r)}
+  .pub{font-family:ui-monospace,Consolas,monospace;word-break:break-all;background:#F6F8FB;border:1px solid var(--line);padding:.6rem;border-radius:var(--r)}
+  table{border-collapse:collapse;width:100%;font-size:.9rem} th,td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--line)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>CBT license maker</h1>
+  <p class="hint">For you, the owner. Never share this page's private key file. Everything runs in your browser; nothing is sent anywhere.</p>
+
+  <div class="panel">
+    <h2>Step 1: create your signing keys (once)</h2>
+    <p class="hint">This makes a private key (keep it secret, back it up) and a public key (goes on the server so it can check your licenses). Do this only once. If you lose the private key you cannot make licenses; if you make new keys, old licenses and servers stop matching.</p>
+    <button class="btn" id="genBtn">Create my keys</button>
+    <div id="genOut" hidden>
+      <label>Public key (put this in the server setting <strong>LICENSE_PUBLIC_KEY</strong>)</label>
+      <div class="pub" id="pubKey"></div>
+      <p class="hint" style="margin-top:.5rem">The private key file <strong>cbt_license_private_key.json</strong> was downloaded. Store it somewhere safe.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Step 2: make a license</h2>
+    <label for="keyFile">Your private key file</label>
+    <input type="file" id="keyFile" accept=".json,application/json">
+    <p class="hint" id="keyState">No key loaded.</p>
+
+    <div class="row">
+      <div><label for="school">School name (for your records)</label><input id="school" type="text" placeholder="e.g. Bright Future College"></div>
+      <div><label for="install">Installation ID (from the school's Subscription tab)</label><input id="install" type="text" autocomplete="off" placeholder="e.g. A1B2C3D4E5"></div>
+    </div>
+    <div class="row">
+      <div><label for="plan">Package</label>
+        <select id="plan">
+          <option value="basic">Basic: 100 candidates, ₦3,000 per term</option>
+          <option value="standard">Standard: 300 candidates, ₦7,500 per term</option>
+          <option value="premium">Premium: 500 candidates, ₦12,000 per term</option>
+          <option value="enterprise">Enterprise: 1,000 candidates, ₦20,000 per term</option>
+        </select></div>
+      <div><label for="terms">Number of terms (120 days each)</label>
+        <select id="terms"><option>1</option><option>2</option><option>3</option></select></div>
+    </div>
+    <p id="amount" style="font-weight:700;margin-top:.8rem"></p>
+    <button class="btn" id="makeBtn" disabled>Make license key</button>
+    <div class="out" id="licOut" hidden>
+      <label style="margin-top:0">License key (send this to the school)</label>
+      <textarea id="licText" readonly></textarea>
+      <button class="btn ghost" id="copyBtn">Copy</button>
+      <p class="hint" style="margin-top:.5rem">Works once, only for that installation, and must be used within 180 days.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Licenses you have made</h2>
+    <p class="hint">Saved in this browser only.</p>
+    <table><thead><tr><th>Date</th><th>School</th><th>Install ID</th><th>Package</th><th>Terms</th><th>Amount</th></tr></thead><tbody id="logRows"></tbody></table>
+    <button class="btn ghost" id="csvBtn">Download list (CSV)</button>
+  </div>
+</main>
+
+<script>
+// Prices must match the plans table in cbt_subscription_extras.sql
+const PLANS = { basic: { name: 'Basic', price: 3000 }, standard: { name: 'Standard', price: 7500 }, premium: { name: 'Premium', price: 12000 }, enterprise: { name: 'Enterprise', price: 20000 } };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const naira = (n) => '₦' + n.toLocaleString('en-NG');
+let privateKey = null;
+
+if (!(window.crypto && crypto.subtle)) { document.querySelector('main').innerHTML = '<div class="warn">This browser cannot sign licenses. Use a current Chrome, Edge, Firefox or Safari.</div>'; }
+
+// ---- step 1: keys ----
+$('genBtn').addEventListener('click', async () => {
+  if (!confirm('Create a NEW key pair? Only do this the first time. New keys make all older licenses and servers stop matching.')) return;
+  try {
+    const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+    const pub = b64u(await crypto.subtle.exportKey('raw', kp.publicKey));
+    const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ jwk, public: pub }, null, 2)], { type: 'application/json' }));
+    a.download = 'cbt_license_private_key.json'; a.click();
+    $('pubKey').textContent = pub; $('genOut').hidden = false;
+  } catch (e) { alert('Could not create keys in this browser: ' + e.message); }
+});
+
+// ---- step 2: load key, make licenses ----
+$('keyFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const { jwk } = JSON.parse(await f.text());
+    privateKey = await crypto.subtle.importKey('jwk', jwk, { name: 'Ed25519' }, false, ['sign']);
+    $('keyState').textContent = 'Key loaded.'; $('makeBtn').disabled = false;
+  } catch (err) { privateKey = null; $('makeBtn').disabled = true; $('keyState').textContent = 'That file is not a valid private key file.'; }
+});
+function amount() { const p = PLANS[$('plan').value], t = +$('terms').value; $('amount').textContent = `Amount to collect: ${naira(p.price * t)}  (${p.name}, ${t} term${t > 1 ? 's' : ''})`; }
+$('plan').addEventListener('change', amount); $('terms').addEventListener('change', amount); amount();
+
+function randomId(len = 12) { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(len)); return Array.from(b, x => A[x % A.length]).join(''); }
+async function makeLicense(install, plan, terms, school) {
+  const now = Date.now();
+  const payload = { v: 1, kid: randomId(), install: install.trim().toUpperCase(), plan, terms, school: school || '', issued: new Date(now).toISOString(), exp: new Date(now + 180 * 86400000).toISOString() };
+  const body = 'CBT1.' + b64u(new TextEncoder().encode(JSON.stringify(payload)));
+  const sig = await crypto.subtle.sign('Ed25519', privateKey, new TextEncoder().encode(body));
+  return { key: body + '.' + b64u(sig), payload };
+}
+$('makeBtn').addEventListener('click', async () => {
+  const install = $('install').value.trim();
+  if (!/^[A-Za-z0-9]{6,20}$/.test(install)) return alert('Enter the school\'s installation ID (letters and numbers only).');
+  const plan = $('plan').value, terms = +$('terms').value, school = $('school').value.trim();
+  const { key, payload } = await makeLicense(install, plan, terms, school);
+  $('licText').value = key; $('licOut').hidden = false;
+  const log = JSON.parse(localStorage.getItem('cbt_license_log') || '[]');
+  log.unshift({ date: payload.issued, school, install: payload.install, plan, terms, amount: PLANS[plan].price * terms, kid: payload.kid });
+  localStorage.setItem('cbt_license_log', JSON.stringify(log)); renderLog();
+});
+$('copyBtn').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('licText').value); $('copyBtn').textContent = 'Copied'; } catch (e) { $('licText').select(); document.execCommand('copy'); } setTimeout(() => $('copyBtn').textContent = 'Copy', 1500); });
+
+function renderLog() {
+  const log = JSON.parse(localStorage.getItem('cbt_license_log') || '[]');
+  $('logRows').innerHTML = log.length ? log.map(l => `<tr><td>${esc(l.date.slice(0, 10))}</td><td>${esc(l.school)}</td><td>${esc(l.install)}</td><td>${esc(PLANS[l.plan]?.name || l.plan)}</td><td>${l.terms}</td><td>${naira(l.amount)}</td></tr>`).join('') : '<tr><td colspan="6" class="hint">None yet.</td></tr>';
+}
+$('csvBtn').addEventListener('click', () => {
+  const log = JSON.parse(localStorage.getItem('cbt_license_log') || '[]');
+  const rows = [['Date', 'School', 'Install ID', 'Package', 'Terms', 'Amount', 'Key ID'], ...log.map(l => [l.date, l.school, l.install, l.plan, l.terms, l.amount, l.kid])];
+  const csv = '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'licenses_issued.csv'; a.click();
+});
+renderLog();
+</script>
+</body>
+</html>
