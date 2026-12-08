@@ -46,6 +46,8 @@
   .chip.warn{background:var(--warn-bg);color:var(--warn)}
   .chip.muted{background:#E4E8EF;color:#3C4658}
   .row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+  a.btn{display:inline-block;text-decoration:none;text-align:center}
+  .altrow{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;padding-top:.9rem;border-top:1px solid var(--line)}
 
   /* exam list */
   .page{max-width:760px;margin:0 auto;padding:1.25rem}
@@ -120,6 +122,10 @@
     <div><label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password" required></div>
     <p id="lErr" class="err" role="alert"></p>
     <button class="btn block" type="submit">Sign in</button>
+    <div class="altrow">
+      <a class="btn ghost" href="https://reportgen1.github.io/cbt_exams/cbt_admin.html" id="adminBtn">Admin</a>
+      <a class="btn ghost" href="https://reportgen1.github.io/cbt_exams/cbt_register.html" id="regBtn">Student's registration</a>
+    </div>
   </form>
 </section>
 
