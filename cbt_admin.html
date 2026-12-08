@@ -162,7 +162,7 @@
 <!-- ============ APP ============ -->
 <div class="shell" id="app" hidden>
   <aside>
-    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i class="on"></i><i></i></span>CBT admin</div>
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i class="on"></i><i></i></span><span id="schoolName">CBT admin</span></div>
     <nav aria-label="Sections">
       <button data-nav="exams">Exams</button>
       <button data-nav="questions">Questions</button>
@@ -265,6 +265,7 @@
 
       <div class="panel no-print">
         <h2>Register one candidate</h2>
+        <p class="hint" id="cPrefixNote" hidden></p>
         <form id="cForm">
           <div class="grid">
             <div><label for="cName">Full name</label><input id="cName" type="text" required></div>
@@ -360,7 +361,8 @@
 
       <div class="panel">
         <h2>Registration page</h2>
-        <p class="hint">Give candidates the link to <strong>cbt_register.html</strong>. Open it only while you want people to register.</p>
+        <p class="hint">Give candidates this link. It registers them with your school only. Open registration only while you want people to register.</p>
+        <div class="row" style="margin-top:.5rem"><input id="regLink" type="text" readonly aria-label="Registration link" style="flex:1;min-width:230px"><button class="btn ghost sm" id="regCopy" type="button">Copy link</button></div>
         <div class="grid" style="margin-top:.7rem">
           <div><label class="check"><input type="checkbox" id="regOpen"> Registration is open</label></div>
           <div><label for="regCode">New registration code</label>
@@ -492,6 +494,7 @@
 const SUPABASE_URL = 'https://rnlnaaoyyztjigppflwl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_4kxgos2JjZiShY8oY3hxCg_vLYWmL53';   // the anon/public key, NEVER the service_role key
 const CANDIDATE_EMAIL_DOMAIN = 'cbt.example.com';   // must match the Edge Function setting
+const REGISTER_URL = 'https://reportgen1.github.io/cbt_exams/cbt_register.html';
 const FN_NAME = 'create_candidates';                // the EXACT name of your Edge Function in Supabase
 const LICENSE_FN = 'activate_license';              // the EXACT name of the license Edge Function
 const BILLING_TEXT = 'To buy or renew: pay your CBT provider, then send them the installation ID shown here. They will send you a license key to paste below.';
@@ -559,7 +562,7 @@ async function compressImage(file, max = 1100, quality = 0.85) {
 // =====================================================================
 // 3. SIGN-IN
 // =====================================================================
-let me = null;
+let me = null, SCHOOL = null;
 async function boot() {
   if (SUPABASE_URL.includes('YOUR-PROJECT')) {
     $('login').hidden = false; $('lErr').textContent = 'Set SUPABASE_URL and SUPABASE_ANON_KEY at the top of this file first.'; return;
@@ -575,7 +578,12 @@ async function enter() {
     await sb.auth.signOut(); $('app').hidden = true; $('login').hidden = false;
     $('lErr').textContent = 'This account is not an admin account.'; return;
   }
-  me = p; $('login').hidden = true; $('app').hidden = false; go('exams'); refreshRegBadge(); refreshSub();
+  me = p; $('login').hidden = true; $('app').hidden = false;
+  const sc = await sb.rpc('my_school');
+  if (sc.error || !sc.data) { await sb.auth.signOut(); $('app').hidden = true; $('login').hidden = false; $('lErr').textContent = 'This account is not linked to a school. Contact your CBT provider.'; return; }
+  SCHOOL = sc.data; $('schoolName').textContent = SCHOOL.name; document.title = SCHOOL.name + ' - CBT admin';
+  if (SCHOOL.number_prefix) { $('cPrefixNote').textContent = 'Candidate numbers for this school must start with ' + SCHOOL.number_prefix + ' (for example ' + SCHOOL.number_prefix + '001).'; $('cPrefixNote').hidden = false; $('cNo').placeholder = 'e.g. ' + SCHOOL.number_prefix + '001'; }
+  go('exams'); refreshRegBadge(); refreshSub();
 }
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault(); $('lErr').textContent = '';
@@ -1119,7 +1127,7 @@ $('cFile').addEventListener('change', async e => {
   } catch (err) { box.innerHTML = `<p class="errlist" style="list-style:none;padding:0">Could not read that file: ${esc(err.message)}</p>`; }
 });
 $('cTemplate').addEventListener('click', () => {
-  const ws = XLSX.utils.aoa_to_sheet([['full_name', 'candidate_no', 'class_level'], ['Amina Yusuf', 'IBS-001', 'SS2'], ['Chidi Okeke', 'IBS-002', 'SS2']]);
+  const ws = XLSX.utils.aoa_to_sheet([['full_name', 'candidate_no', 'class_level'], ['Amina Yusuf', (SCHOOL?.number_prefix || 'IBS-') + '001', 'SS2'], ['Chidi Okeke', (SCHOOL?.number_prefix || 'IBS-') + '002', 'SS2']]);
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Candidates'); XLSX.writeFile(wb, 'cbt_candidates_template.xlsx');
 });
 $('credCsv').addEventListener('click', () => downloadCSV('candidate_logins.csv', [['Candidate no', 'Name', 'Class', 'Password', 'Result'], ...credResults.map(r => [r.candidate_no, r.full_name || '', r.class_level || '', r.ok ? r.password : '', r.ok ? (r.label || 'created') : r.error])]));
@@ -1200,14 +1208,19 @@ async function refreshRegBadge() {
   document.querySelector('[data-nav="registrations"]').textContent = 'Registrations' + (count ? ` (${count})` : '');
 }
 async function loadRegView() {
-  const { data: st } = await sb.from('registration_settings').select('*').eq('id', 1).maybeSingle();
+  $('regLink').value = REGISTER_URL + '?school=' + encodeURIComponent(SCHOOL.code);
+  const { data: st } = await sb.from('registration_settings').select('*').eq('school_id', SCHOOL.id).maybeSingle();
   $('regOpen').checked = !!st?.is_open; $('regNotice').value = st?.notice ?? ''; $('regCode').value = ''; $('regNoCode').checked = false;
   $('regCodeState').textContent = st?.code_hash ? 'A registration code is currently set.' : 'No code is set, so anyone with the link can register.';
-  try { $('regPrefix').value = localStorage.getItem('cbt_prefix') || $('regPrefix').value; } catch (e) {}
+  try { $('regPrefix').value = localStorage.getItem('cbt_prefix_' + SCHOOL.code) || $('regPrefix').value; } catch (e) {}
+  if (SCHOOL.number_prefix) { $('regPrefix').value = SCHOOL.number_prefix; $('regPrefix').readOnly = true; }
   await loadRegs(); suggestNext();
 }
+$('regCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('regLink').value); toast('Link copied.'); } catch (e) { $('regLink').select(); toast('Press and hold the link to copy it.'); }
+});
 $('regSave').addEventListener('click', async () => {
-  const up = await sb.from('registration_settings').upsert({ id: 1, is_open: $('regOpen').checked, notice: $('regNotice').value.trim() || null });
+  const up = await sb.from('registration_settings').upsert({ school_id: SCHOOL.id, is_open: $('regOpen').checked, notice: $('regNotice').value.trim() || null });
   if (up.error) return toast(up.error.message, 'bad');
   const code = $('regCode').value.trim(); let r = null;
   if ($('regNoCode').checked) r = await sb.rpc('set_registration_code', { p_code: null });
@@ -1267,7 +1280,7 @@ $('regApprove').addEventListener('click', async () => {
   if (!prefix) return toast('Enter a number prefix, for example EXAM-.', 'bad');
   const first = prefix + String(start).padStart(digits, '0'), last = prefix + String(start + rows.length - 1).padStart(digits, '0');
   if (!confirm(`Approve ${rows.length} registration${rows.length > 1 ? 's' : ''}?\n\nCandidate numbers ${first} to ${last} will be created.`)) return;
-  try { localStorage.setItem('cbt_prefix', $('regPrefix').value.trim()); } catch (e) {}
+  try { localStorage.setItem('cbt_prefix_' + SCHOOL.code, $('regPrefix').value.trim()); } catch (e) {}
   const items = rows.map((r, i) => ({ reg: r, full_name: r.full_name, candidate_no: prefix + String(start + i).padStart(digits, '0'), class_level: r.class_level || '' }));
   const out = []; $('regApprove').disabled = true;
   try {
